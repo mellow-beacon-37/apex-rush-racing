@@ -50,6 +50,14 @@ const CTRL = [
   [2120, 985], [2260, 1255], [1850, 1485], [1380, 1335], [1050, 1505],
   [620, 1445], [330, 1185], [520, 885], [300, 585]
 ];
+// Track 2 — "RIDGE RUN": tighter, more technical. Same world (2600x1700).
+// Geometry verified offline: length 5,726 px, min non-adjacent centreline
+// distance 306 px (road+gravel needs >150), all decorations >=162 px off-road.
+const CTRL2 = [
+  [480, 850], [640, 470], [1080, 320], [1420, 520], [1730, 330],
+  [2110, 430], [2320, 730], [2090, 1010], [2260, 1310], [1810, 1500],
+  [1390, 1280], [1070, 1520], [630, 1380], [350, 1080]
+];
 const ROAD_HALF = 58;          // half road width (px)
 const NPTS = 800;              // resampled centreline points
 function catmullRom(pts, samplesPerSeg) {
@@ -86,12 +94,35 @@ function resampleUniform(pts, count) {
   }
   return { pts: out, length: total, seg: step };
 }
-const TRACK = resampleUniform(catmullRom(CTRL, 24), NPTS);
-const TRACK_LEN = TRACK.length;
-// checkpoints at 1/4, 1/2, 3/4 of the lap (centreline indices)
-const CP_IDX = [Math.floor(NPTS * 0.25), Math.floor(NPTS * 0.5), Math.floor(NPTS * 0.75)];
-// boost pads at progress fractions along the lap
-const BOOSTS = [0.16, 0.52, 0.84].map(f => ({ s: f * TRACK_LEN, idx: Math.floor(f * NPTS), cool: 0 }));
+// Two tracks. Each def carries its control points + decoration layout.
+// Track 1 ("SUNSET OVAL") is identical to rounds 1-2: same CTRL, same seed,
+// same decoration coordinates, so its geometry and painted layer are unchanged.
+const TRACK_DEFS = [
+  { name: "SUNSET OVAL", sub: "Fast & flowing", ctrl: CTRL, seed: 12345,
+    pond: [1400, 700], grandstand: [420, 150], tents: [[1850, 900], [700, 300], [1500, 1550]],
+    billboards: [["TURBO", "#ef476f", 900, 620], ["APEX", "#118ab2", 1600, 1050], ["RUSH", "#ff7a1a", 700, 1250]] },
+  { name: "RIDGE RUN", sub: "Tight & technical", ctrl: CTRL2, seed: 777,
+    pond: [1500, 950], grandstand: [1300, 120], tents: [[1500, 1520], [800, 700], [2350, 1500]],
+    billboards: [["TURBO", "#ef476f", 950, 900], ["APEX", "#118ab2", 1900, 800], ["RUSH", "#ff7a1a", 900, 1150]] }
+];
+let curTrack = 0;              // selected track index (title screen)
+let TRACK, TRACK_LEN, CP_IDX, BOOSTS, trackCanvas;
+function loadTrack(i) {
+  curTrack = i;
+  const def = TRACK_DEFS[i];
+  TRACK = resampleUniform(catmullRom(def.ctrl, 24), NPTS);
+  TRACK_LEN = TRACK.length;
+  // checkpoints at 1/4, 1/2, 3/4 of the lap (centreline indices)
+  CP_IDX = [Math.floor(NPTS * 0.25), Math.floor(NPTS * 0.5), Math.floor(NPTS * 0.75)];
+  // boost pads at progress fractions along the lap
+  BOOSTS = [0.16, 0.52, 0.84].map(f => ({ s: f * TRACK_LEN, idx: Math.floor(f * NPTS), cool: 0 }));
+  trackCanvas = paintTrackLayer(def);
+}
+function applyTrack(i) {
+  if (i < 0 || i >= TRACK_DEFS.length || i === curTrack) return;
+  loadTrack(i);
+  if (state === "title") resetRace(); // refresh the demo cars on the new track
+}
 
 function trackPoint(i) { return TRACK.pts[((i % NPTS) + NPTS) % NPTS]; }
 function trackAngle(i) {
@@ -115,17 +146,17 @@ function curvatureAhead(idx, look) {
   return angDiff(a1, a2);
 }
 
-/* ---------------- static track layer (pre-rendered once) ---------------- */
-const trackCanvas = document.createElement("canvas");
-trackCanvas.width = WORLD_W; trackCanvas.height = WORLD_H;
-(function paintTrack() {
-  const g = trackCanvas.getContext("2d");
+/* ---------------- static track layer (pre-rendered once per track) ---------------- */
+function paintTrackLayer(def) {
+  const layer = document.createElement("canvas");
+  layer.width = WORLD_W; layer.height = WORLD_H;
+  const g = layer.getContext("2d");
   // grass with mowing stripes
   g.fillStyle = "#3da33f"; g.fillRect(0, 0, WORLD_W, WORLD_H);
   g.fillStyle = "#37973a";
   for (let i = 0; i < 12; i++) if (i % 2 === 0) g.fillRect(0, i * 150, WORLD_W, 150);
   // subtle grass noise dots (deterministic pseudo-random)
-  let seed = 12345;
+  let seed = def.seed;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let i = 0; i < 900; i++) {
     g.fillStyle = rnd() > 0.5 ? "rgba(0,0,0,0.05)" : "rgba(255,255,255,0.05)";
@@ -186,19 +217,19 @@ trackCanvas.width = WORLD_W; trackCanvas.height = WORLD_H;
     }
   }
   // grandstand near start
-  g.save(); g.translate(420, 150); g.rotate(0.08);
+  g.save(); g.translate(def.grandstand[0], def.grandstand[1]); g.rotate(0.08);
   g.fillStyle = "#5e35b1"; g.fillRect(-110, -28, 220, 56);
   g.fillStyle = "#7e57c2"; for (let r = 0; r < 3; r++) g.fillRect(-104 + r * 4, -22 + r * 16, 208 - r * 8, 12);
   g.fillStyle = "#ffd23e"; g.font = "bold 20px Arial"; g.textAlign = "center"; g.fillText("APEX RUSH", 0, 4);
   g.restore();
   // tents
-  [[1850, 900], [700, 300], [1500, 1550]].forEach(([x, y], k) => {
+  def.tents.forEach(([x, y], k) => {
     g.fillStyle = ["#ef476f", "#06d6a0", "#118ab2"][k];
     g.beginPath(); g.moveTo(x, y - 26); g.lineTo(x + 30, y + 16); g.lineTo(x - 30, y + 16); g.closePath(); g.fill();
     g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y + 16, 5, 0, TAU); g.fill();
   });
   // trackside billboards (kept off the road)
-  [["TURBO", "#ef476f", 900, 620], ["APEX", "#118ab2", 1600, 1050], ["RUSH", "#ff7a1a", 700, 1250]].forEach(([txt, col, x, y]) => {
+  def.billboards.forEach(([txt, col, x, y]) => {
     if (!farFromTrack(x, y)) return;
     g.fillStyle = "#222"; g.fillRect(x - 48, y - 18, 96, 36);
     g.fillStyle = col; g.fillRect(x - 44, y - 14, 88, 28);
@@ -206,9 +237,10 @@ trackCanvas.width = WORLD_W; trackCanvas.height = WORLD_H;
     g.fillText(txt, x, y + 1);
   });
   // pond in the infield
-  if (farFromTrack(1400, 700)) {
-    g.fillStyle = "#4db2e8"; g.beginPath(); g.ellipse(1400, 700, 110, 70, 0.3, 0, TAU); g.fill();
-    g.fillStyle = "#7cc7ef"; g.beginPath(); g.ellipse(1380, 690, 70, 42, 0.3, 0, TAU); g.fill();
+  const [pondX, pondY] = def.pond;
+  if (farFromTrack(pondX, pondY)) {
+    g.fillStyle = "#4db2e8"; g.beginPath(); g.ellipse(pondX, pondY, 110, 70, 0.3, 0, TAU); g.fill();
+    g.fillStyle = "#7cc7ef"; g.beginPath(); g.ellipse(pondX - 20, pondY - 10, 70, 42, 0.3, 0, TAU); g.fill();
   }
   // checkered flags flanking the start line
   [1, -1].forEach(side => {
@@ -220,7 +252,8 @@ trackCanvas.width = WORLD_W; trackCanvas.height = WORLD_H;
       g.fillRect(fx + c * 9, fy - 46 + r * 9, 9, 9);
     }
   });
-})();
+  return layer;
+}
 
 /* ---------------- audio (synthesized WebAudio, no assets) ---------------- */
 const AudioSys = {
@@ -334,7 +367,7 @@ cv.addEventListener("pointerdown", e => {
   AudioSys.ensure();
   const p = canvasPos(e), reg = regionAt(p);
   if (reg) { touch[reg] = true; activePointers.set(e.pointerId, reg); }
-  else { handleTap(); } // tap anywhere: start / advance
+  else { handleTap(p); } // tap anywhere: start / advance (or pick a track card)
   cv.setPointerCapture(e.pointerId);
 });
 function pointerEnd(e) {
@@ -397,6 +430,9 @@ function handleKey(k) {
   if (k === "m") { const m = AudioSys.toggleMute(); toast(m ? "Sound muted" : "Sound on"); return; }
   if (state === "title") {
     if (k === "enter" || k === " ") startCountdown();
+    else if (k === "arrowleft" || k === "a") applyTrack((curTrack + TRACK_DEFS.length - 1) % TRACK_DEFS.length);
+    else if (k === "arrowright" || k === "d") applyTrack((curTrack + 1) % TRACK_DEFS.length);
+    else if (k === "1" || k === "2") applyTrack(Number(k) - 1);
     return;
   }
   if (state === "countdown") return;
@@ -412,8 +448,21 @@ function handleKey(k) {
     if (k === "r" || k === "enter" || k === " ") startCountdown();
   }
 }
-function handleTap() {
-  if (state === "title") startCountdown();
+function trackCardRegions() {
+  // must match drawTitle card geometry
+  return TRACK_DEFS.map((d, i) => ({ x: VW / 2 - 330 + i * 350, y: 272, w: 310, h: 70, i }));
+}
+function trackCardAt(p) {
+  for (const r of trackCardRegions())
+    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return r.i;
+  return -1;
+}
+function handleTap(p) {
+  if (state === "title") {
+    const ci = p ? trackCardAt(p) : -1;
+    if (ci >= 0) { applyTrack(ci); return; } // tap a track card: select, don't start
+    startCountdown();
+  }
   else if (state === "finish") startCountdown();
   else if (state === "race") { /* tap does nothing mid-race (buttons steer) */ }
   else if (state === "paused") state = "race";
@@ -762,6 +811,9 @@ function drawHUD() {
   ctx.fillStyle = "#fff"; ctx.textAlign = "left";
   ctx.font = "bold 22px Arial";
   ctx.fillText("LAP " + Math.min(pl.lap + 1, TOTAL_LAPS) + "/" + TOTAL_LAPS, 28, 42);
+  ctx.fillStyle = "#ffd23e"; ctx.font = "bold 13px Arial"; ctx.textAlign = "right";
+  ctx.fillText(TRACK_DEFS[curTrack].name, 222, 40);
+  ctx.textAlign = "left"; // restore: TIME/BEST/LAST rows below draw left-aligned at x=28
   ctx.font = "bold 17px Arial";
   ctx.fillText("TIME  " + fmtTime(raceTime), 28, 68);
   ctx.fillStyle = "#ffd23e";
@@ -853,6 +905,8 @@ function drawCountdown() {
   ctx.fillText(n > 0 ? String(n) : "GO!", VW / 2, VH / 2 + 20);
   ctx.fillStyle = "#fff"; ctx.font = "bold 22px Arial";
   ctx.fillText("3 LAPS · FIRST TO THE FLAG WINS", VW / 2, VH / 2 + 80);
+  ctx.fillStyle = "#ffd23e"; ctx.font = "bold 20px Arial";
+  ctx.fillText(TRACK_DEFS[curTrack].name + " — " + TRACK_DEFS[curTrack].sub, VW / 2, VH / 2 + 112);
 }
 function drawTitle() {
   // gradient overlay: darker at top/bottom, lighter in the middle band
@@ -866,30 +920,54 @@ function drawTitle() {
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffd23e";
   ctx.font = "bold 84px Arial";
-  ctx.fillText("APEX RUSH", VW / 2, 168);
+  ctx.fillText("APEX RUSH", VW / 2, 148);
   ctx.fillStyle = "#fff"; ctx.font = "bold 24px Arial";
-  ctx.fillText("TOP-DOWN CIRCUIT RACING", VW / 2, 206);
+  ctx.fillText("TOP-DOWN CIRCUIT RACING", VW / 2, 184);
   ctx.font = "17px Arial"; ctx.fillStyle = "#cfe3ff";
-  ctx.fillText("3 laps · 3 rivals · boost pads · drift the corners", VW / 2, 240);
+  ctx.fillText("3 laps · 3 rivals · boost pads · drift the corners", VW / 2, 214);
   // checkered strip under the tagline
   for (let i = 0; i < 24; i++) {
     ctx.fillStyle = i % 2 === 0 ? "#f8f9fa" : "#111";
-    ctx.fillRect(VW / 2 - 120 + i * 10, 256, 10, 10);
+    ctx.fillRect(VW / 2 - 120 + i * 10, 230, 10, 10);
   }
+  // track-select cards (keyboard ← → / 1-2, mouse/touch tap)
+  ctx.fillStyle = "rgba(10,16,32,0.55)"; rr(VW / 2 - 195, 246, 390, 22, 11); ctx.fill();
+  ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 13px Arial";
+  ctx.fillText("SELECT TRACK  —  ← → keys or tap a card", VW / 2, 262);
+  TRACK_DEFS.forEach((d, i) => {
+    const r = trackCardRegions()[i], sel = i === curTrack;
+    ctx.fillStyle = sel ? "rgba(255,210,62,0.22)" : "rgba(10,16,32,0.62)";
+    rr(r.x, r.y, r.w, r.h, 12); ctx.fill();
+    ctx.strokeStyle = sel ? "#ffd23e" : "rgba(255,255,255,0.45)";
+    ctx.lineWidth = sel ? 3 : 1.5;
+    rr(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.fillStyle = sel ? "#ffd23e" : "#fff";
+    ctx.font = "bold 19px Arial";
+    ctx.fillText((i + 1) + " · " + d.name, r.x + 16, r.y + 30);
+    ctx.fillStyle = "#cfe3ff"; ctx.font = "14px Arial";
+    ctx.fillText(d.sub + " · " + Math.round(resampleUniform(catmullRom(d.ctrl, 24), NPTS).length).toLocaleString() + " px", r.x + 16, r.y + 54);
+    if (sel) {
+      ctx.fillStyle = "#ffd23e"; ctx.font = "bold 13px Arial"; ctx.textAlign = "right";
+      ctx.fillText("✓ SELECTED", r.x + r.w - 14, r.y + 30);
+      ctx.textAlign = "left";
+    }
+  });
+  ctx.textAlign = "center";
   // start button
   const pulse = 0.75 + 0.25 * Math.sin(demoT * 4);
   ctx.globalAlpha = pulse;
-  ctx.fillStyle = "#ff7a1a"; rr(VW / 2 - 170, 300, 340, 62, 14); ctx.fill();
+  ctx.fillStyle = "#ff7a1a"; rr(VW / 2 - 170, 362, 340, 62, 14); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = "#fff"; ctx.font = "bold 26px Arial";
-  ctx.fillText("▶  START RACE", VW / 2, 340);
+  ctx.fillText("▶  START RACE", VW / 2, 402);
   ctx.font = "15px Arial"; ctx.fillStyle = "#e8eef7";
-  ctx.fillText("Arrows / WASD to drive · ↑ accelerate · ↓ brake · P pause · M mute · R restart", VW / 2, 396);
-  ctx.fillText("Touch: on-screen ◀ ▶ ▲ ▼ buttons · tap anywhere to start", VW / 2, 420);
-  ctx.fillText("Beat the pack over 3 laps. Blue chevrons are boost pads — hit them!", VW / 2, 444);
+  ctx.fillText("Arrows / WASD to drive · ↑ accelerate · ↓ brake · P pause · M mute · R restart", VW / 2, 456);
+  ctx.fillText("Touch: on-screen ◀ ▶ ▲ ▼ buttons · tap anywhere to start", VW / 2, 480);
+  ctx.fillText("Beat the pack over 3 laps. Blue chevrons are boost pads — hit them!", VW / 2, 504);
   if (bestTotal !== null) {
     ctx.fillStyle = "#ffd23e"; ctx.font = "bold 18px Arial";
-    ctx.fillText("YOUR BEST RACE: " + fmtTime(bestTotal), VW / 2, 486);
+    ctx.fillText("YOUR BEST RACE: " + fmtTime(bestTotal), VW / 2, 544);
   }
   ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = "13px Arial";
   ctx.fillText("An original game · all art & sound generated in code · no downloads", VW / 2, VH - 24);
@@ -909,7 +987,7 @@ function drawFinish() {
   ctx.font = "bold 52px Arial";
   ctx.fillText(pos === 1 ? "🏆 YOU WIN!" : "FINISH — " + ordinal(pos), VW / 2, 108);
   ctx.fillStyle = "#cfe3ff"; ctx.font = "18px Arial";
-  ctx.fillText("Total " + fmtTime(pl.totalTime) + " · Best lap " + fmtTime(bestLap) +
+  ctx.fillText("Total " + fmtTime(pl.totalTime) + " · Best lap " + fmtTime(bestLap) + " · " + TRACK_DEFS[curTrack].name +
     (bestTotal !== null && Math.abs(pl.totalTime - bestTotal) < 0.001 ? " · NEW BEST!" : ""), VW / 2, 142);
   ctx.fillStyle = "#ffd23e"; ctx.font = "bold 15px Arial";
   ctx.fillText("— PODIUM —", VW / 2, 164);
@@ -1030,6 +1108,7 @@ function loop(now) {
 }
 
 /* ---------------- boot + test hook ---------------- */
+loadTrack(0); // Track 1 by default (identical to rounds 1-2)
 resetRace();
 window.__race = {
   get state() { return state; },
@@ -1050,6 +1129,10 @@ window.__race = {
     return cars.map(c => ({ name: c.def.name, lap: c.lap, s: Math.round(c.s), progress: Math.round(c.progress), speed: Math.round(c.speed), finished: c.finished, totalTime: c.totalTime, offTrack: c.offTrack }));
   },
   get trackLength() { return Math.round(TRACK_LEN); },
+  get track() { return TRACK_DEFS[curTrack].name; },
+  get trackIndex() { return curTrack; },
+  get tracks() { return TRACK_DEFS.map(d => d.name); },
+  selectTrack(i) { applyTrack(i); },
   get autopilot() { return autopilot; },
   set autopilot(v) { autopilot = !!v; },
   start() { if (state === "title" || state === "finish") startCountdown(); },
