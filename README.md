@@ -23,6 +23,12 @@ one file.
 - **Presentation:** countdown start, checkered finish line, red/white kerbs,
   grandstand and trackside props, screen shake, particle effects, and
   synthesized WebAudio engine/skid/boost sounds with mute.
+- **Round 2 (Dec 3):** stronger speed feel (speed lines + camera zoom-out at
+  speed, livelier low-speed steering), position-change callouts, a FINAL LAP
+  banner, lap-time splits vs your best, a podium results screen with medal
+  discs and confetti on a win, richer trackside detail (billboards, pond,
+  start-line flags), and a lighter title overlay so the demo race shows
+  through. Same track, same 3 rivals, same 3 laps.
 - **Controls:** keyboard (Arrows / WASD, P pause, M mute, R restart) or
   mouse/touch (on-screen steer/gas/brake buttons, tap to start). Your best
   race time is saved locally.
