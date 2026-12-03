@@ -29,6 +29,13 @@ one file.
   discs and confetti on a win, richer trackside detail (billboards, pond,
   start-line flags), and a lighter title overlay so the demo race shows
   through. Same track, same 3 rivals, same 3 laps.
+- **Round 3 (Dec 3): TWO TRACKS.** Pick your circuit on the title screen:
+  **SUNSET OVAL** (the original — fast & flowing, 5,997 px) or **RIDGE RUN**
+  (new — tight & technical, 5,726 px, hairpins and an S-section, its own
+  billboards, pond, grandstand and kerb layout). Switch with ← → / 1 / 2 keys
+  or by tapping a track card; the demo race behind the title follows your
+  pick, and the HUD, countdown and finish screens all name the track you're
+  racing. Same 3 laps, same 3 rivals, same rules on both.
 - **Controls:** keyboard (Arrows / WASD, P pause, M mute, R restart) or
   mouse/touch (on-screen steer/gas/brake buttons, tap to start). Your best
   race time is saved locally.
