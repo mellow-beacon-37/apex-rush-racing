@@ -36,6 +36,14 @@ one file.
   or by tapping a track card; the demo race behind the title follows your
   pick, and the HUD, countdown and finish screens all name the track you're
   racing. Same 3 laps, same 3 rivals, same rules on both.
+- **Round 4 (Dec 3): THREE TRACKS.** A third circuit joins the selector:
+  **CITY LIGHTS** (new — technical street circuit, 5,855 px: a long top
+  straight, square 90-degree corners, a right-side chicane and a
+  bottom-right hairpin, its own billboards, pond, grandstand and kerb
+  layout). Switch with ← → / 1 / 2 / 3 keys or by tapping a track card; the
+  demo race behind the title follows your pick, and the HUD, countdown and
+  finish screens all name the track you're racing. Same 3 laps, same 3
+  rivals, same rules on all three.
 - **Controls:** keyboard (Arrows / WASD, P pause, M mute, R restart) or
   mouse/touch (on-screen steer/gas/brake buttons, tap to start). Your best
   race time is saved locally.
